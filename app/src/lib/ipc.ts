@@ -17,6 +17,10 @@ export interface Settings {
   input: string | null;
   output: string | null;
   quality: Quality;
+  /** RE-USE layers (3 to 12); 0 uses the layers of the chosen quality. */
+  reuseLayers: number;
+  /** RE-USE look-ahead frames (0 to 2); each adds a frame of delay. */
+  reuseLookAhead: number;
   threads: number;
   audioPriority: boolean;
   checkUpdates: boolean;
@@ -136,6 +140,8 @@ const sim = {
     input: null,
     output: null,
     quality: "light",
+    reuseLayers: 0,
+    reuseLookAhead: 0,
     threads: 0,
     audioPriority: true,
     checkUpdates: true,

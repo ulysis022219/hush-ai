@@ -77,6 +77,11 @@ pub struct Engine {
     quitting: AtomicBool,
     /// The last session has released its devices.
     closed: AtomicBool,
+    /// The last published state and whether a session was live then. Commands on the main
+    /// thread read these instead of `inner`, which a starting session holds while it opens
+    /// the audio devices: waiting on it there froze the app on a white window at startup.
+    shown: Mutex<EngineState>,
+    running: AtomicBool,
 }
 
 /// Friendly text for a failed start.
@@ -114,21 +119,24 @@ fn reason_text(reason: StopReason) -> &'static str {
 
 impl Engine {
     pub fn new(app: AppHandle) -> Arc<Self> {
+        let initial = EngineState {
+            status: Status::Off,
+            message: None,
+            engine: Model::DeepFilter,
+            noise: false,
+            threads: 0,
+            input_rate: 0,
+            model_rate: 0,
+            output_rate: 0,
+        };
         let engine = Arc::new(Self {
             app,
+            shown: Mutex::new(initial.clone()),
+            running: AtomicBool::new(false),
             inner: Mutex::new(Inner {
                 session: None,
                 id: 0,
-                state: EngineState {
-                    status: Status::Off,
-                    message: None,
-                    engine: Model::DeepFilter,
-                    noise: false,
-                    threads: 0,
-                    input_rate: 0,
-                    model_rate: 0,
-                    output_rate: 0,
-                },
+                state: initial,
                 meters: None,
                 restart: false,
                 retries: 0,
@@ -146,16 +154,19 @@ impl Engine {
         engine
     }
 
+    /// The last published state. Never waits for a session that is starting.
     pub fn state(&self) -> EngineState {
-        self.inner.lock().unwrap().state.clone()
+        self.shown.lock().unwrap().clone()
     }
 
+    /// Whether a session was live when the state was last published.
     pub fn is_running(&self) -> bool {
-        let inner = self.inner.lock().unwrap();
-        inner.session.is_some()
+        self.running.load(Ordering::Acquire)
     }
 
     fn publish(&self, inner: &Inner) {
+        *self.shown.lock().unwrap() = inner.state.clone();
+        self.running.store(inner.session.is_some(), Ordering::Release);
         let _ = self.app.emit("engine", &inner.state);
         // A pass-through session (noise cancellation off) shows as off.
         let shown = if inner.state.noise || inner.state.status == Status::Error {
@@ -163,7 +174,12 @@ impl Engine {
         } else {
             Status::Off
         };
-        crate::tray::update(&self.app, shown);
+        // The tray lives on the main thread, and on Windows its setters wait for it. Queue the
+        // update instead: this thread holds `inner`, which the main thread may be waiting for.
+        let app = self.app.clone();
+        let _ = self
+            .app
+            .run_on_main_thread(move || crate::tray::update(&app, shown));
     }
 
     fn sender(&self) -> Sender {
@@ -269,6 +285,7 @@ impl Engine {
     pub fn shutdown(&self) {
         self.quitting.store(true, Ordering::Relaxed);
         let session = self.inner.lock().unwrap().session.take();
+        self.running.store(false, Ordering::Release);
         if session.is_none() {
             return;
         }
@@ -400,16 +417,16 @@ fn output_selection(settings: &Settings) -> Selection {
 }
 
 pub fn audio_settings(settings: &Settings, model: PathBuf, virtual_mic: bool) -> AudioSettings {
-    let (kind, (rate, layers)) = match settings.engine {
-        Model::DeepFilter => (ModelKind::DeepFilter, (hush_core::DEEP_FILTER_RATE, 0)),
-        Model::Reuse => (ModelKind::Reuse, settings.quality.model()),
+    let (kind, (rate, layers, look_ahead)) = match settings.engine {
+        Model::DeepFilter => (ModelKind::DeepFilter, (hush_core::DEEP_FILTER_RATE, 0, 0)),
+        Model::Reuse => (ModelKind::Reuse, settings.reuse_model()),
     };
     AudioSettings {
         kind,
         model,
         rate,
         layers,
-        look_ahead: 0,
+        look_ahead,
         threads: settings.threads,
         placement: hush_core::WorkerPlacement::Unrestricted,
         scheduling: if cfg!(target_os = "windows") && settings.audio_priority {
@@ -467,7 +484,12 @@ pub fn offline_model(app: &AppHandle, rate: u32) -> eyre::Result<OfflineModel> {
             })
         }
         Model::Reuse => {
-            let (_, layers) = crate::settings::Quality::Studio.model();
+            // Studio is offline, so it keeps the depth the user chose; look-ahead stays 0.
+            let (_, layers, _) = crate::settings::Settings {
+                quality: crate::settings::Quality::Studio,
+                ..settings.clone()
+            }
+            .reuse_model();
             let mut model = hush_core::Denoiser::with_config(
                 &path,
                 hush_core::Config {

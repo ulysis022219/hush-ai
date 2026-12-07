@@ -2,6 +2,12 @@
 
 Short notes for each release. The app shows them when it updates.
 
+## 1.2.2
+
+- **No more white window at startup on Windows.** Hush AI could freeze on a blank window once setup was done, when the engine and the window waited on each other ([#13](https://github.com/alshell7/hush-ai/issues/13)).
+- **Choose RE-USE's depth and look-ahead.** Settings › Audio now lets you pick 3 to 12 layers and up to 2 frames of look-ahead for NVIDIA RE-USE ([#11](https://github.com/alshell7/hush-ai/issues/11)). Efficient (DeepFilterNet 3) stays the default.
+- Updates for this build come from [ulysis022219/hush-ai](https://github.com/ulysis022219/hush-ai).
+
 ## 1.2.1
 
 - **Noise cancellation off no longer silences you.** Hush AI Microphone passes your voice through as it is, so you never have to switch microphones.

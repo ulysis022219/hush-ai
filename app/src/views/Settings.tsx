@@ -16,6 +16,9 @@ import { checkForUpdate } from "../lib/updater";
 
 const REPO = "https://github.com/alshell7/hush-ai";
 
+/** RE-USE layers per quality preset, as in `Quality::model` in settings.rs. */
+const PRESET_LAYERS = { light: 3, balanced: 4, studio: 3 } as const;
+
 export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => {
     if (!open) return;
@@ -170,6 +173,44 @@ function SettingsBody() {
           </div>
         ) : (
           <Row title="Processing threads" detail={`${ENGINES.deepFilter.name} runs on one thread.`} />
+        )}
+        {settings.engine === "reuse" && (
+          <div className="py-3.5">
+            <div className="mb-2 flex items-center gap-1.5 text-[14px] font-[560]">
+              Model depth
+              <Tip content="More layers remove more noise and use more CPU. Up to 8 runs in real time on most recent computers. Quality picks the default.">
+                <span className="text-faint">
+                  <InfoIcon size={15} />
+                </span>
+              </Tip>
+            </div>
+            <Segmented
+              size="sm"
+              label="Layers"
+              value={String(settings.reuseLayers ?? 0)}
+              options={["0", "3", "4", "6", "8", "12"].map((v) => ({ value: v, label: v === "0" ? `Quality (${PRESET_LAYERS[settings.quality]})` : v }))}
+              onChange={(v) => saveSettings({ reuseLayers: Number(v) })}
+            />
+          </div>
+        )}
+        {settings.engine === "reuse" && (
+          <div className="py-3.5">
+            <div className="mb-2 flex items-center gap-1.5 text-[14px] font-[560]">
+              Look-ahead
+              <Tip content="Lets the model hear a little of what comes next. Cleaner voice, one more frame of delay for each step.">
+                <span className="text-faint">
+                  <InfoIcon size={15} />
+                </span>
+              </Tip>
+            </div>
+            <Segmented
+              size="sm"
+              label="Look-ahead"
+              value={String(settings.reuseLookAhead ?? 0)}
+              options={["0", "1", "2"].map((v) => ({ value: v, label: v === "0" ? "Off" : `${v} frame${v === "1" ? "" : "s"}` }))}
+              onChange={(v) => saveSettings({ reuseLookAhead: Number(v) })}
+            />
+          </div>
         )}
         {platform === "windows" && (
           <Row title="Audio priority" detail="Runs the model as a Windows “Pro Audio” task, so other apps do not interrupt your voice.">

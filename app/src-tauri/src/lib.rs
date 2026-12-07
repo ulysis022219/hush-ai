@@ -238,6 +238,7 @@ fn update_settings(app: AppHandle, patch: serde_json::Value) -> Reply<Settings> 
     let restart = before.input != saved.input
         || before.engine != saved.engine
         || before.quality != saved.quality
+        || before.reuse_model() != saved.reuse_model()
         || before.threads != saved.threads
         || before.audio_priority != saved.audio_priority;
     if before.listen != saved.listen

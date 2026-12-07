@@ -35,6 +35,11 @@ impl Quality {
     }
 }
 
+/// RE-USE layers the weights support: more is cleaner and costs more CPU.
+pub const REUSE_LAYERS: std::ops::RangeInclusive<usize> = 3..=12;
+/// RE-USE look-ahead frames: each one adds a frame of delay (20 ms at 16 kHz).
+pub const REUSE_LOOK_AHEAD_MAX: usize = 2;
+
 /// How much of their background noise Hush removes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,6 +107,10 @@ pub struct Settings {
     /// Speakers or headphones for the microphone test; `None` follows the system default.
     pub output: Option<String>,
     pub quality: Quality,
+    /// RE-USE layers (3 to 12); 0 uses the layers of the chosen [`Quality`].
+    pub reuse_layers: usize,
+    /// RE-USE look-ahead frames (0 to 2).
+    pub reuse_look_ahead: usize,
     /// Inference threads; 0 is automatic.
     pub threads: usize,
     /// Windows: run inference with "Pro Audio" priority (MMCSS).
@@ -152,6 +161,8 @@ impl Default for Settings {
             input: None,
             output: None,
             quality: Quality::Light,
+            reuse_layers: 0,
+            reuse_look_ahead: 0,
             threads: 0,
             audio_priority: true,
             check_updates: true,
@@ -177,6 +188,18 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// RE-USE sample rate, layers and look-ahead: the [`Quality`] preset, with the layers and
+    /// look-ahead the user chose when they are in range.
+    pub fn reuse_model(&self) -> (u32, usize, usize) {
+        let (rate, preset) = self.quality.model();
+        let layers = if REUSE_LAYERS.contains(&self.reuse_layers) {
+            self.reuse_layers
+        } else {
+            preset
+        };
+        (rate, layers, self.reuse_look_ahead.min(REUSE_LOOK_AHEAD_MAX))
+    }
+
     pub fn load(path: &PathBuf) -> Self {
         std::fs::read(path)
             .ok()
@@ -212,6 +235,21 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reuse_layers_and_look_ahead_override_the_preset_only_in_range() {
+        let mut settings = Settings {
+            quality: Quality::Balanced,
+            ..Settings::default()
+        };
+        assert_eq!(settings.reuse_model(), (24_000, 4, 0));
+        settings.reuse_layers = 8;
+        settings.reuse_look_ahead = 1;
+        assert_eq!(settings.reuse_model(), (24_000, 8, 1));
+        settings.reuse_layers = 13;
+        settings.reuse_look_ahead = 5;
+        assert_eq!(settings.reuse_model(), (24_000, 4, 2));
+    }
 
     #[test]
     fn version_1_0_users_keep_reuse_and_new_users_get_deep_filter() {
