@@ -166,7 +166,8 @@ impl Engine {
 
     fn publish(&self, inner: &Inner) {
         *self.shown.lock().unwrap() = inner.state.clone();
-        self.running.store(inner.session.is_some(), Ordering::Release);
+        self.running
+            .store(inner.session.is_some(), Ordering::Release);
         let _ = self.app.emit("engine", &inner.state);
         // A pass-through session (noise cancellation off) shows as off.
         let shown = if inner.state.noise || inner.state.status == Status::Error {

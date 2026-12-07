@@ -197,7 +197,11 @@ impl Settings {
         } else {
             preset
         };
-        (rate, layers, self.reuse_look_ahead.min(REUSE_LOOK_AHEAD_MAX))
+        (
+            rate,
+            layers,
+            self.reuse_look_ahead.min(REUSE_LOOK_AHEAD_MAX),
+        )
     }
 
     pub fn load(path: &PathBuf) -> Self {
