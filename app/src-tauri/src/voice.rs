@@ -68,7 +68,7 @@ impl LevelGate {
         Some(Self {
             mode,
             depth: 10f32.powf(-depth_db / 20.0),
-            hold_frames: (hold_ms.max(50) / HOP_MS) as u32,
+            hold_frames: hold_ms.max(50) / HOP_MS,
             hop: ((rate * HOP_MS as f32 / 1000.0) as usize).max(1),
             attack: 1.0 - (-1.0 / (ATTACK_MS / 1000.0 * rate)).exp(),
             release: 1.0 - (-1.0 / (RELEASE_MS / 1000.0 * rate)).exp(),

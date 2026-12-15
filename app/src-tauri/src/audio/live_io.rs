@@ -152,6 +152,7 @@ where
     )?)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn output_stream<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -445,6 +446,7 @@ fn start_streams(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn speaker_stream(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
