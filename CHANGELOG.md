@@ -4,6 +4,8 @@ Short notes for each release. The app shows them when it updates.
 
 ## 1.2.3
 
+- **Only my voice.** Settings › Only my voice lowers or cuts the room while you are not speaking, so people nearby stay out of your call. It keeps whoever is closest to the microphone.
+- **What they heard.** Settings › What they heard keeps the last 10, 30 or 60 seconds of your microphone and of what Hush AI Microphone sent, in memory, so you can listen back after a call.
 - **A white window after starting with your computer now recovers by itself.** When Hush AI starts hidden at login and its window opens blank, Hush redraws the window, or reloads it if it never finished starting.
 - **A log for problems.** Hush AI now keeps a short log, `hush.log`, in `%LOCALAPPDATA%\ai.hush.desktop\logs` on Windows. It notes start-up, the window and the audio devices, so a problem that only happens after a restart can be traced.
 
