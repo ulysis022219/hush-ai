@@ -92,7 +92,7 @@ jobs:
             Hush AI downloads the voice model on first run and keeps itself up to date.
           releaseDraft: true
           prerelease: false
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
 
   publish:
     name: Publish
