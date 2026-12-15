@@ -1,5 +1,6 @@
 // A crash in one view must not blank the window. Show a calm message and a way back.
 import { Component, type ReactNode } from "react";
+import { logLine } from "../lib/ipc";
 import { Mochi } from "./Mochi";
 
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -7,6 +8,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
 
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+
+  componentDidCatch(error: Error) {
+    logLine(`View crashed: ${error.message}`);
   }
 
   render() {
