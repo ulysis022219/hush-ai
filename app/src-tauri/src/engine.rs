@@ -257,9 +257,22 @@ impl Engine {
         inner.state.status = Status::Starting;
         inner.state.message = notice;
         self.closed.store(false, Ordering::Relaxed);
+        // Opening the devices can hang in Windows' audio stack right after login; the log shows it.
+        log::info!("Engine: opening audio devices (session {})", inner.id);
+        let opening = Instant::now();
         match live_io::start(input, output, audio, self.sender(), inner.id) {
-            Ok(session) => inner.session = Some(session),
+            Ok(session) => {
+                log::info!(
+                    "Engine: audio devices opened in {} ms",
+                    opening.elapsed().as_millis()
+                );
+                inner.session = Some(session);
+            }
             Err(error) => {
+                log::warn!(
+                    "Engine: cannot open audio devices after {} ms: {error:#}",
+                    opening.elapsed().as_millis()
+                );
                 inner.state.status = Status::Error;
                 inner.state.message = Some(explain(&format!("{error:#}")));
             }

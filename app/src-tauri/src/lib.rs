@@ -2,6 +2,7 @@
 mod audio;
 mod calendar;
 mod conversation;
+mod diag;
 mod engine;
 mod heard;
 mod listen;
@@ -41,6 +42,9 @@ pub struct AppState {
     download: Mutex<Option<Arc<AtomicBool>>>,
     viewers: Mutex<HashSet<String>>,
     background: bool,
+    /// The main window's page has started and drawn its first frame (`app_ready`).
+    page_ready: AtomicBool,
+    started: std::time::Instant,
 }
 
 impl AppState {
@@ -90,9 +94,23 @@ struct Devices {
 
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        let was_visible = window.is_visible().unwrap_or(false);
+        let state = app.state::<AppState>();
+        let page_ready = state.page_ready.load(Ordering::Acquire);
+        // A page still loading right after start-up is not stuck yet.
+        let stuck = !page_ready && state.started.elapsed() > std::time::Duration::from_secs(20);
+        log::info!("Show main window (was visible: {was_visible}, page ready: {page_ready})");
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        if stuck {
+            // The page never finished starting (it would have called `app_ready`): a white
+            // window. Load it again instead of leaving it blank until Hush restarts.
+            log::warn!("Main window page is not ready: reloading it");
+            let _ = window.reload();
+        } else if !was_visible {
+            repaint(&window);
+        }
     }
     if let Some(window) = app.get_webview_window("widget") {
         let _ = window.hide();
@@ -178,9 +196,27 @@ fn snapshot(app: AppHandle, state: tauri::State<AppState>) -> Snapshot {
     }
 }
 
+/// WebView2 can come back white when its window was hidden for a long time, for example
+/// after Hush started hidden at login: it draws again when its size changes. Change the size
+/// by a pixel and back.
+fn repaint(window: &tauri::WebviewWindow) {
+    if window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    if let Ok(size) = window.inner_size() {
+        let _ = window.set_size(tauri::PhysicalSize::new(size.width, size.height + 1));
+        let _ = window.set_size(size);
+    }
+}
+
 /// The frontend has drawn its first frame: show the main window without a white flash.
 #[tauri::command]
-fn app_ready(app: AppHandle, state: tauri::State<AppState>) {
+fn app_ready(app: AppHandle, state: tauri::State<AppState>, window: tauri::Window) {
+    if window.label() != "main" {
+        return;
+    }
+    state.page_ready.store(true, Ordering::Release);
+    log::info!("Main window page ready");
     if !state.background || !state.settings().onboarded {
         show_main(&app);
     }
@@ -597,6 +633,13 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
+/// A line for the log file from the page, for example an error that stopped it.
+#[tauri::command]
+fn frontend_log(window: tauri::Window, line: String) {
+    let line: String = line.chars().take(2000).collect();
+    log::warn!("Page ({}): {line}", window.label());
+}
+
 /// `HUSH_SELFTEST=1`: the frontend drives an end-to-end check and reports here.
 #[tauri::command]
 fn selftest_mode() -> bool {
@@ -858,6 +901,20 @@ pub fn run() {
         ))
         .setup(move |app| {
             let handle = app.handle();
+            if let Ok(dir) = app.path().app_log_dir() {
+                diag::init(&dir);
+            }
+            let began = std::time::Instant::now();
+            log::info!(
+                "Hush AI {} starting{}",
+                env!("CARGO_PKG_VERSION"),
+                if background {
+                    " in the background (login)"
+                } else {
+                    ""
+                }
+            );
+            diag::watch_ui_thread(handle.clone());
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_data_dir()?;
             let path = config_dir.join("settings.json");
@@ -873,6 +930,8 @@ pub fn run() {
                 download: Mutex::new(None),
                 viewers: Mutex::new(HashSet::new()),
                 background,
+                page_ready: AtomicBool::new(false),
+                started: began,
             });
             heard::configure(
                 app.path().app_cache_dir().ok(),
@@ -908,7 +967,15 @@ pub fn run() {
             if start {
                 std::thread::spawn(move || engine.start());
             }
+            log::info!("Started in {} ms", began.elapsed().as_millis());
             Ok(())
+        })
+        .on_page_load(|webview, payload| {
+            let event = match payload.event() {
+                tauri::webview::PageLoadEvent::Started => "loading",
+                tauri::webview::PageLoadEvent::Finished => "loaded",
+            };
+            log::info!("Page {event}: {}", webview.label());
         })
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
@@ -930,6 +997,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             snapshot,
             app_ready,
+            frontend_log,
             devices,
             update_settings,
             set_enabled_command,

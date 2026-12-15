@@ -143,6 +143,11 @@ export interface EventMap {
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** Write a line to Hush's log file (errors that would otherwise leave the window blank). */
+export function logLine(line: string) {
+  if (isTauri) tauriInvoke<void>("frontend_log", { line }).catch(() => undefined);
+}
+
 type Handler<K extends keyof EventMap> = (payload: EventMap[K]) => void;
 
 // ---------------------------------------------------------------- Tauri

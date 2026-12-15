@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
 import { Toasts, toast } from "./components/Toast";
 import { startFeatures } from "./lib/features";
-import { api, invoke, isTauri, on } from "./lib/ipc";
+import { api, invoke, isTauri, logLine, on } from "./lib/ipc";
 import { selftest } from "./lib/selftest";
 import { startStore, useApp } from "./lib/store";
 import { startUpdateChecks } from "./lib/updater";
@@ -31,7 +31,10 @@ export function App() {
           if (yes) selftest();
         });
       })
-      .catch((e) => toast(`Hush AI could not start: ${e}`, "error", 10000));
+      .catch((e) => {
+        logLine(`Could not start: ${e}`);
+        toast(`Hush AI could not start: ${e}`, "error", 10000);
+      });
     if (!isOverlay) {
       const stop = on("engine", (e) => {
         if (e.status === "error" && e.message) toast(e.message, "error");
