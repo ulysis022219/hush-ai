@@ -2,6 +2,7 @@
 use super::audio_io::{devices, Message, Selection, Sender, Settings};
 use crate::translate::Tap;
 use crate::voice::LevelGate;
+use crate::heard;
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample, Stream};
 use eyre::{bail, ensure, Result, WrapErr};
@@ -34,6 +35,8 @@ struct RunningSession {
     worker: LiveWorker,
     faded: Arc<AtomicBool>,
     rates: LiveRates,
+    /// Detaches the recorder when the session ends; its history survives.
+    _heard: heard::Session,
 }
 
 #[derive(Clone, Copy)]
@@ -114,6 +117,7 @@ fn input_stream<T: SizedSample>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     mut input: LiveInput,
+    mut mic_tap: Option<heard::Tap>,
     stopping: Arc<StopSignal>,
 ) -> Result<Stream>
 where
@@ -136,6 +140,9 @@ where
                     count += 1;
                 }
                 input.push(&scratch[..count]);
+                if let Some(tap) = mic_tap.as_mut() {
+                    tap.push(&scratch[..count]);
+                }
             }
         },
         move |error| {
@@ -151,6 +158,7 @@ fn output_stream<T: SizedSample + FromSample<f32>>(
     mut output: LiveOutput,
     mut translate: Option<Tap>,
     mut gate: Option<LevelGate>,
+    mut sent_tap: Option<heard::Tap>,
     stopping: Arc<StopSignal>,
     faded: Arc<AtomicBool>,
 ) -> Result<Stream> {
@@ -183,6 +191,9 @@ fn output_stream<T: SizedSample + FromSample<f32>>(
                     frame.fill(T::from_sample((sample * gain).clamp(-1.0, 1.0)));
                 }
                 frames.into_remainder().fill(T::from_sample(0.0));
+                if let Some(tap) = sent_tap.as_mut() {
+                    tap.push(&scratch[..count]);
+                }
             }
             if fade_remaining == 0 {
                 faded.store(true, Ordering::Release);
@@ -209,6 +220,7 @@ fn virtual_mic_feeder(
     mut output: LiveOutput,
     mut translate: Option<Tap>,
     mut gate: Option<LevelGate>,
+    mut sent_tap: Option<heard::Tap>,
     stopping: Arc<StopSignal>,
     faded: Arc<AtomicBool>,
 ) -> Result<Feeder> {
@@ -228,6 +240,9 @@ fn virtual_mic_feeder(
                 *sample *= fade_remaining as f32 / ramp as f32;
             }
             *sample = sample.clamp(-1.0, 1.0);
+        }
+        if let Some(tap) = sent_tap.as_mut() {
+            tap.push(block);
         }
         if fade_remaining == 0 {
             faded.store(true, Ordering::Release);
@@ -354,9 +369,22 @@ fn start_streams(
         settings.voice_hold_ms,
         rates.output,
     );
+    // What they heard: two rings the callbacks push into, drained by the collector thread.
+    let (mut heard_taps, heard_session) = heard::attach(
+        rates.input,
+        rates.output,
+        settings.heard_enabled,
+        settings.heard_seconds,
+    );
     macro_rules! build_input {
         ($t:ty) => {
-            input_stream::<$t>(&input_device, &input_config, input, stopping.clone())?
+            input_stream::<$t>(
+                &input_device,
+                &input_config,
+                input,
+                heard_taps.mic.take(),
+                stopping.clone(),
+            )?
         };
     }
     let input_stream = match input_format {
@@ -382,6 +410,7 @@ fn start_streams(
             output,
             translate,
             gate,
+            heard_taps.sent.take(),
             stopping.clone(),
             faded.clone(),
         )?),
@@ -390,6 +419,7 @@ fn start_streams(
             output,
             translate,
             gate,
+            heard_taps.sent.take(),
             stopping.clone(),
             faded.clone(),
         )?),
@@ -411,6 +441,7 @@ fn start_streams(
         worker,
         faded,
         rates,
+        _heard: heard_session,
     })
 }
 
@@ -421,12 +452,15 @@ fn speaker_stream(
     output: LiveOutput,
     translate: Option<Tap>,
     gate: Option<LevelGate>,
+    sent_tap: Option<heard::Tap>,
     stopping: Arc<StopSignal>,
     faded: Arc<AtomicBool>,
 ) -> Result<Stream> {
     macro_rules! build_output {
         ($t:ty) => {
-            output_stream::<$t>(device, config, output, translate, gate, stopping, faded)?
+            output_stream::<$t>(
+                device, config, output, translate, gate, sent_tap, stopping, faded,
+            )?
         };
     }
     Ok(match format {

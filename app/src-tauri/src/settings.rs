@@ -164,6 +164,10 @@ pub struct Settings {
     pub voice_depth_db: f32,
     /// How long the room stays open after the talker stops, in ms.
     pub voice_hold_ms: u32,
+    /// Keep the last few seconds of the microphone and of what the meeting received.
+    pub heard_enabled: bool,
+    /// How many seconds the recorder keeps, one of 10, 30 or 60.
+    pub heard_seconds: u32,
 }
 
 impl Default for Settings {
@@ -205,6 +209,8 @@ impl Default for Settings {
             voice_mode: VoiceMode::Off,
             voice_depth_db: 20.0,
             voice_hold_ms: 800,
+            heard_enabled: false,
+            heard_seconds: 30,
         }
     }
 }
