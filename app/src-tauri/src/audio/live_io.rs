@@ -1,8 +1,8 @@
 //! Live microphone-to-speaker monitoring. All allocation and inference is outside callbacks.
 use super::audio_io::{devices, Message, Selection, Sender, Settings};
+use crate::heard;
 use crate::translate::Tap;
 use crate::voice::LevelGate;
-use crate::heard;
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample, Stream};
 use eyre::{bail, ensure, Result, WrapErr};
