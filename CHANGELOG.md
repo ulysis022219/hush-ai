@@ -2,6 +2,11 @@
 
 Short notes for each release. The app shows them when it updates.
 
+## 1.2.3
+
+- **A white window after starting with your computer now recovers by itself.** When Hush AI starts hidden at login and its window opens blank, Hush redraws the window, or reloads it if it never finished starting.
+- **A log for problems.** Hush AI now keeps a short log, `hush.log`, in `%LOCALAPPDATA%\ai.hush.desktop\logs` on Windows. It notes start-up, the window and the audio devices, so a problem that only happens after a restart can be traced.
+
 ## 1.2.2
 
 - **No more white window at startup on Windows.** Hush AI could freeze on a blank window once setup was done, when the engine and the window waited on each other ([#13](https://github.com/alshell7/hush-ai/issues/13)).
