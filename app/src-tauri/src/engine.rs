@@ -439,6 +439,11 @@ pub fn audio_settings(settings: &Settings, model: PathBuf, virtual_mic: bool) ->
         prefill: 1,
         virtual_mic,
         translate: None,
+        voice_mode: settings.voice_mode,
+        voice_depth_db: settings.voice_depth_db,
+        voice_hold_ms: settings.voice_hold_ms,
+        heard_enabled: settings.heard_enabled,
+        heard_seconds: settings.heard_seconds,
     }
 }
 

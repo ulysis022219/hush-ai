@@ -90,6 +90,16 @@ pub struct Settings {
     pub virtual_mic: bool,
     /// Live Translate's tap into the live output, if any.
     pub translate: Option<crate::translate::Tap>,
+    /// Only my voice: what happens to the room when the talker stops.
+    pub voice_mode: crate::settings::VoiceMode,
+    /// Ducking depth for `VoiceMode::Duck`, in dB.
+    pub voice_depth_db: f32,
+    /// How long the room stays open after the talker stops, in ms.
+    pub voice_hold_ms: u32,
+    /// Keep the last few seconds of the microphone and of what the meeting received.
+    pub heard_enabled: bool,
+    /// How many seconds the recorder keeps.
+    pub heard_seconds: u32,
 }
 
 pub(crate) fn input_stream<T: SizedSample>(

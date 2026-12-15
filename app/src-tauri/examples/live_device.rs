@@ -6,12 +6,21 @@
 #[path = "../src/audio/audio_io.rs"]
 mod audio_io;
 #[allow(dead_code)]
+#[path = "../src/heard.rs"]
+mod heard;
+#[allow(dead_code)]
 #[path = "../src/audio/live_io.rs"]
 mod live_io;
 #[cfg(target_os = "linux")]
 #[allow(dead_code)]
 #[path = "../src/audio/pulse.rs"]
 mod pulse;
+#[allow(dead_code)]
+#[path = "../src/settings.rs"]
+mod settings;
+#[allow(dead_code)]
+#[path = "../src/voice.rs"]
+mod voice;
 
 /// The live session's Live Translate tap. The device tester never translates.
 mod translate {
@@ -70,6 +79,11 @@ fn main() -> Result<()> {
         prefill: 2,
         virtual_mic: false,
         translate: None,
+        voice_mode: settings::VoiceMode::Off,
+        voice_depth_db: 20.0,
+        voice_hold_ms: 800,
+        heard_enabled: false,
+        heard_seconds: 30,
     };
     let mut input_name = None;
     let mut output_name = None;
