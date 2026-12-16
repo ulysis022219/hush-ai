@@ -139,6 +139,8 @@ export interface EventMap {
   "mic-level-error": string;
   test: TestEvent;
   "tray-hint": null;
+  /** The backend checks that the main window still draws (see `paint.rs`). */
+  "frame-check": number;
 }
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -149,6 +151,19 @@ export function logLine(line: string) {
 }
 
 type Handler<K extends keyof EventMap> = (payload: EventMap[K]) => void;
+
+/** Answer the backend's frame checks from the next frame the page draws. A window that stays
+ *  white draws no frame, so no answer comes and the backend reloads the page. */
+export function answerFrameChecks() {
+  if (!isTauri) return;
+  void tauriListen("frame-check", (id) => {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        tauriInvoke<void>("frame_ok", { id }).catch(() => undefined);
+      }),
+    );
+  });
+}
 
 // ---------------------------------------------------------------- Tauri
 

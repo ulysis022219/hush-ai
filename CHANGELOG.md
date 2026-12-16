@@ -2,6 +2,10 @@
 
 Short notes for each release. The app shows them when it updates.
 
+## 1.2.4
+
+- **The white window after starting with your computer is fixed for any way it opens.** The window could appear blank by itself after login, without going through Hush's own open path, so the 1.2.3 recovery never ran. Hush now watches the window: every time it appears, Hush wakes its view, checks that the page really draws, and reloads the page if it does not. The log notes each step.
+
 ## 1.2.3
 
 - **Only my voice.** Settings › Only my voice lowers or cuts the room while you are not speaking, so people nearby stay out of your call. It keeps whoever is closest to the microphone.

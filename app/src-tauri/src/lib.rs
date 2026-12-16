@@ -9,6 +9,7 @@ mod listen;
 mod mictest;
 mod model;
 mod notch;
+mod paint;
 mod settings;
 mod studio;
 mod translate;
@@ -94,22 +95,19 @@ struct Devices {
 
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let was_visible = window.is_visible().unwrap_or(false);
-        let state = app.state::<AppState>();
-        let page_ready = state.page_ready.load(Ordering::Acquire);
-        // A page still loading right after start-up is not stuck yet.
-        let stuck = !page_ready && state.started.elapsed() > std::time::Duration::from_secs(20);
-        log::info!("Show main window (was visible: {was_visible}, page ready: {page_ready})");
+        let on_screen =
+            window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
+        log::info!("Show main window (on screen already: {on_screen})");
+        if !on_screen {
+            // The paint watcher checks the window once it shows.
+            paint::opening(app);
+        }
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
-        if stuck {
-            // The page never finished starting (it would have called `app_ready`): a white
-            // window. Load it again instead of leaving it blank until Hush restarts.
-            log::warn!("Main window page is not ready: reloading it");
-            let _ = window.reload();
-        } else if !was_visible {
-            repaint(&window);
+        if on_screen {
+            // Opened again while it shows, perhaps because it is white: check it once more.
+            paint::recheck(app);
         }
     }
     if let Some(window) = app.get_webview_window("widget") {
@@ -196,19 +194,6 @@ fn snapshot(app: AppHandle, state: tauri::State<AppState>) -> Snapshot {
     }
 }
 
-/// WebView2 can come back white when its window was hidden for a long time, for example
-/// after Hush started hidden at login: it draws again when its size changes. Change the size
-/// by a pixel and back.
-fn repaint(window: &tauri::WebviewWindow) {
-    if window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
-        return;
-    }
-    if let Ok(size) = window.inner_size() {
-        let _ = window.set_size(tauri::PhysicalSize::new(size.width, size.height + 1));
-        let _ = window.set_size(size);
-    }
-}
-
 /// The frontend has drawn its first frame: show the main window without a white flash.
 #[tauri::command]
 fn app_ready(app: AppHandle, state: tauri::State<AppState>, window: tauri::Window) {
@@ -217,6 +202,7 @@ fn app_ready(app: AppHandle, state: tauri::State<AppState>, window: tauri::Windo
     }
     state.page_ready.store(true, Ordering::Release);
     log::info!("Main window page ready");
+    paint::page_ready(&app);
     if !state.background || !state.settings().onboarded {
         show_main(&app);
     }
@@ -640,6 +626,14 @@ fn frontend_log(window: tauri::Window, line: String) {
     log::warn!("Page ({}): {line}", window.label());
 }
 
+/// The main window's page drew a frame after a frame check (see `paint`).
+#[tauri::command]
+fn frame_ok(app: AppHandle, window: tauri::Window, id: u64) {
+    if window.label() == "main" {
+        paint::answered(&app, id);
+    }
+}
+
 /// `HUSH_SELFTEST=1`: the frontend drives an end-to-end check and reports here.
 #[tauri::command]
 fn selftest_mode() -> bool {
@@ -933,6 +927,8 @@ pub fn run() {
                 page_ready: AtomicBool::new(false),
                 started: began,
             });
+            app.manage(paint::Paint::default());
+            paint::watch(handle.clone());
             heard::configure(
                 app.path().app_cache_dir().ok(),
                 heard_enabled,
@@ -976,6 +972,14 @@ pub fn run() {
                 tauri::webview::PageLoadEvent::Finished => "loaded",
             };
             log::info!("Page {event}: {}", webview.label());
+            if webview.label() == "main"
+                && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
+            {
+                // A new page has to start again before it counts as ready.
+                if let Some(state) = webview.try_state::<AppState>() {
+                    state.page_ready.store(false, Ordering::Release);
+                }
+            }
         })
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
@@ -1052,6 +1056,7 @@ pub fn run() {
             calendar_refresh,
             calendar_join,
             open_main,
+            frame_ok,
             widget_fit,
             quit,
             selftest_mode,
